@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="fr">
 <head>
@@ -7,6 +6,7 @@
 <title>Carte Islande</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data.js"></script>
 <style>
   :root { --bg:#0f172a; --panel:#ffffff; --muted:#64748b; --line:#e2e8f0; }
   * { box-sizing: border-box; }
@@ -32,6 +32,19 @@
   #fallback { flex:1; display:none; align-items:center; justify-content:center; padding:40px; text-align:center; color:var(--muted); }
   .leaflet-popup-content b { font-size:14px; }
   .leaflet-popup-content .desc { margin-top:4px; font-size:12.5px; color:#334155; }
+  #headerbtns { display:flex; gap:6px; margin-top:8px; }
+  .hbtn { flex:1; padding:7px 8px; border-radius:8px; border:1px solid var(--line); background:#f8fafc; font-size:12.5px; cursor:pointer; }
+  .hbtn.active { background:#0f172a; color:#fff; border-color:#0f172a; }
+  #modal { position:fixed; inset:0; background:rgba(15,23,42,.45); display:none; align-items:center; justify-content:center; z-index:2000; }
+  #modal .box { background:#fff; border-radius:12px; width:360px; max-width:92vw; padding:16px; box-shadow:0 10px 40px rgba(0,0,0,.25); }
+  #modal h2 { margin:0 0 12px; font-size:15px; }
+  #modal label { display:block; font-size:11.5px; color:var(--muted); margin:10px 0 3px; }
+  #modal input, #modal select, #modal textarea { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; font-size:13px; font-family:inherit; }
+  #modal .mbtns { display:flex; gap:8px; margin-top:14px; }
+  #modal .mbtns button { flex:1; padding:8px; border-radius:8px; border:1px solid var(--line); cursor:pointer; font-size:13px; }
+  #bsave { background:#0f172a; color:#fff; }
+  #bdel { background:#fef2f2; color:#b91c1c; border-color:#fecaca !important; display:none; }
+  #hint { display:none; background:#fffbeb; border-bottom:1px solid #fde68a; color:#92400e; font-size:12px; padding:7px 16px; }
 </style>
 </head>
 <body>
@@ -41,6 +54,10 @@
       <h1>🇮🇸 Carte Islande</h1>
       <p>Tous les points d&rsquo;int&eacute;r&ecirc;t &middot; h&ocirc;tels &middot; restaurants &middot; pluie&hellip;</p>
       <input id="search" type="search" placeholder="Rechercher un lieu&hellip;" />
+      <div id="headerbtns">
+        <button class="hbtn" id="editbtn" title="Cliquer sur la carte pour ajouter un point">&#9998;&#65039; &Eacute;dition</button>
+        <button class="hbtn" id="exportbtn" title="T&eacute;l&eacute;charger data.js">&#128190; Exporter</button>
+      </div>
     </header>
     <div id="filters"></div>
     <div id="list"></div>
@@ -48,6 +65,19 @@
   <div id="map"></div>
   <div id="fallback">La carte (Leaflet) n&rsquo;a pas pu se charger ici. T&eacute;l&eacute;chargez ce fichier HTML et ouvrez-le dans votre navigateur : tout fonctionnera (carte, filtres, recherche).</div>
 </div>
+<div id="hint">&#9998;&#65039; Mode &eacute;dition : cliquez sur la carte pour ajouter un point, ou cliquez un marqueur pour le modifier / supprimer.</div>
+<div id="modal"><div class="box">
+  <h2 id="mtitle">Nouveau lieu</h2>
+  <label>Nom</label><input id="f_name" type="text" />
+  <label>Cat&eacute;gorie</label><select id="f_cat"></select>
+  <label>Description</label><textarea id="f_desc" rows="3"></textarea>
+  <label>Coordonn&eacute;es</label><input id="f_coords" type="text" readonly />
+  <div class="mbtns">
+    <button id="bcancel">Annuler</button>
+    <button id="bdel">Supprimer</button>
+    <button id="bsave">Enregistrer</button>
+  </div>
+</div></div>
 
 <script type="text/plain" id="kml">
 <kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Carte Islande</name>
@@ -545,22 +575,29 @@ function subtype(name) {
 }
 function baseName(name) { return name.replace(/[-–]\s*[^-\n]+$/, "").trim() || name; }
 
-const xml = new DOMParser().parseFromString(document.getElementById("kml").textContent, "application/xml");
 const places = [];
-xml.querySelectorAll("Folder").forEach(folder => {
-  const cat = catOf(folder.querySelector("name").textContent);
-  folder.querySelectorAll("Placemark").forEach(pm => {
-    const name = (pm.querySelector("name") || {}).textContent || "";
-    const descRaw = (pm.querySelector("description") || {}).textContent || "";
-    const coords = (pm.querySelector("coordinates") || {}).textContent || "";
-    const c = coords.trim().split(/\s+/)[0];
-    if (!c) return;
-    const [lon, lat] = c.split(",").map(Number);
-    const div = document.createElement("div"); div.innerHTML = descRaw;
-    const desc = div.textContent.trim();
-    places.push({ name, base: baseName(name), sub: subtype(name), cat: cat.name, desc, lat, lon });
+if (window.PLACES && Array.isArray(window.PLACES) && window.PLACES.length) {
+  window.PLACES.forEach(p => places.push({
+    name: p.name, base: baseName(p.name), sub: subtype(p.name),
+    cat: p.cat, desc: p.desc || "", lat: p.lat, lon: p.lon
+  }));
+} else {
+  const xml = new DOMParser().parseFromString(document.getElementById("kml").textContent, "application/xml");
+  xml.querySelectorAll("Folder").forEach(folder => {
+    const cat = catOf(folder.querySelector("name").textContent);
+    folder.querySelectorAll("Placemark").forEach(pm => {
+      const name = (pm.querySelector("name") || {}).textContent || "";
+      const descRaw = (pm.querySelector("description") || {}).textContent || "";
+      const coords = (pm.querySelector("coordinates") || {}).textContent || "";
+      const c = coords.trim().split(/\s+/)[0];
+      if (!c) return;
+      const [lon, lat] = c.split(",").map(Number);
+      const div = document.createElement("div"); div.innerHTML = descRaw;
+      const desc = div.textContent.trim();
+      places.push({ name, base: baseName(name), sub: subtype(name), cat: cat.name, desc, lat, lon });
+    });
   });
-});
+}
 
 const listEl = document.getElementById("list");
 const filtersEl = document.getElementById("filters");
@@ -665,6 +702,78 @@ try {
 }
 
 refresh();
+
+/* ---- Mode edition ---- */
+const modal = document.getElementById("modal");
+const fCat = document.getElementById("f_cat");
+CATS.forEach(c => { const o = document.createElement("option"); o.value = c.name; o.textContent = c.icon + " " + c.name; fCat.appendChild(o); });
+let editMode = false, editing = null, pendingCoords = null;
+
+function pkey(p) { return p.name + p.lat + p.lon; }
+function makeMarker(p) {
+  const cat = catOf(p.cat);
+  const m = L.circleMarker([p.lat, p.lon], { radius: 6, color: cat.color, fillColor: cat.color, fillOpacity: .9, weight: 2 });
+  m.bindPopup(`<b>${cat.icon} ${p.base}</b>${p.sub ? ` <span style="color:#64748b;font-size:12px">&middot; ${p.sub}</span>` : ""}
+    ${p.desc ? `<div class="desc">${p.desc}</div>` : ""}
+    <div style="margin-top:6px"><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank">Ouvrir dans Google Maps &#8679;</a></div>`);
+  m.on("click", () => { if (editMode) { openModal(p); } else { selected = p; renderList(); } });
+  m.place = p;
+  m.addTo(map);
+  markers.set(pkey(p), m);
+}
+function removeMarker(p) {
+  const k = pkey(p), m = markers.get(k);
+  if (m) { map.removeLayer(m); markers.delete(k); }
+}
+function openModal(p) {
+  editing = p || null;
+  pendingCoords = p ? null : pendingCoords;
+  document.getElementById("mtitle").textContent = p ? "Modifier le lieu" : "Nouveau lieu";
+  document.getElementById("f_name").value = p ? p.name : "";
+  fCat.value = p ? p.cat : CATS[0].name;
+  document.getElementById("f_desc").value = p ? p.desc : "";
+  document.getElementById("f_coords").value = p ? p.lat.toFixed(6) + ", " + p.lon.toFixed(6) : pendingCoords.lat.toFixed(6) + ", " + pendingCoords.lon.toFixed(6);
+  document.getElementById("bdel").style.display = p ? "block" : "none";
+  modal.style.display = "flex";
+}
+function closeModal() { modal.style.display = "none"; editing = null; }
+document.getElementById("bcancel").onclick = closeModal;
+document.getElementById("bsave").onclick = () => {
+  const name = document.getElementById("f_name").value.trim();
+  if (!name) { alert("Le lieu doit avoir un nom."); return; }
+  if (editing) {
+    removeMarker(editing);
+    Object.assign(editing, { name, cat: fCat.value, desc: document.getElementById("f_desc").value.trim() });
+    editing.base = baseName(name); editing.sub = subtype(name);
+    makeMarker(editing);
+  } else {
+    const p = { name, base: baseName(name), sub: subtype(name), cat: fCat.value,
+      desc: document.getElementById("f_desc").value.trim(),
+      lat: pendingCoords.lat, lon: pendingCoords.lon };
+    places.push(p); makeMarker(p);
+  }
+  closeModal(); refresh();
+};
+document.getElementById("bdel").onclick = () => {
+  if (!editing || !confirm("Supprimer « " + editing.base + " » ?")) return;
+  removeMarker(editing);
+  const i = places.indexOf(editing); if (i > -1) places.splice(i, 1);
+  closeModal(); selected = null; refresh();
+};
+document.getElementById("editbtn").onclick = () => {
+  editMode = !editMode;
+  document.getElementById("editbtn").classList.toggle("active", editMode);
+  document.getElementById("hint").style.display = editMode ? "block" : "none";
+  map.getContainer().style.cursor = editMode ? "crosshair" : "";
+};
+document.getElementById("exportbtn").onclick = () => {
+  const data = places.map(p => ({ name: p.name, cat: p.cat, desc: p.desc, lat: p.lat, lon: p.lon }));
+  const blob = new Blob(["window.PLACES = " + JSON.stringify(data, null, 2) + ";\n"], { type: "text/javascript" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = "data.js"; a.click();
+  URL.revokeObjectURL(a.href);
+};
+if (map) map.on("click", e => { if (editMode) { pendingCoords = { lat: e.latlng.lat, lon: e.latlng.lng }; openModal(null); } });
 </script>
 </body>
 </html>
