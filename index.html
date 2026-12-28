@@ -1,0 +1,670 @@
+
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Carte Islande</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root { --bg:#0f172a; --panel:#ffffff; --muted:#64748b; --line:#e2e8f0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; font-family:Inter, system-ui, sans-serif; color:#0f172a; }
+  #app { display:flex; height:100%; }
+  #sidebar { width:380px; min-width:320px; background:var(--panel); border-right:1px solid var(--line); display:flex; flex-direction:column; }
+  #sidebar header { padding:14px 16px 10px; border-bottom:1px solid var(--line); }
+  #sidebar h1 { margin:0; font-size:18px; }
+  #sidebar header p { margin:2px 0 0; font-size:12px; color:var(--muted); }
+  #search { width:100%; margin-top:10px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:13px; }
+  #filters { display:flex; flex-wrap:wrap; gap:6px; padding:10px 16px; border-bottom:1px solid var(--line); }
+  .chip { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:999px; border:1px solid var(--line); background:#f8fafc; font-size:12px; cursor:pointer; user-select:none; }
+  .chip .dot { width:9px; height:9px; border-radius:50%; }
+  .chip.off { opacity:.4; }
+  #list { flex:1; overflow-y:auto; }
+  .item { padding:10px 16px; border-bottom:1px solid #f1f5f9; cursor:pointer; }
+  .item:hover { background:#f8fafc; }
+  .item.active { background:#eef6ff; }
+  .item .t { font-size:13.5px; font-weight:600; display:flex; gap:8px; align-items:baseline; }
+  .item .t .tag { font-size:11px; font-weight:500; color:var(--muted); }
+  .item .d { font-size:12px; color:var(--muted); margin-top:2px; }
+  #map { flex:1; }
+  #fallback { flex:1; display:none; align-items:center; justify-content:center; padding:40px; text-align:center; color:var(--muted); }
+  .leaflet-popup-content b { font-size:14px; }
+  .leaflet-popup-content .desc { margin-top:4px; font-size:12.5px; color:#334155; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <header>
+      <h1>🇮🇸 Carte Islande</h1>
+      <p>Tous les points d&rsquo;int&eacute;r&ecirc;t &middot; h&ocirc;tels &middot; restaurants &middot; pluie&hellip;</p>
+      <input id="search" type="search" placeholder="Rechercher un lieu&hellip;" />
+    </header>
+    <div id="filters"></div>
+    <div id="list"></div>
+  </aside>
+  <div id="map"></div>
+  <div id="fallback">La carte (Leaflet) n&rsquo;a pas pu se charger ici. T&eacute;l&eacute;chargez ce fichier HTML et ouvrez-le dans votre navigateur : tout fonctionnera (carte, filtres, recherche).</div>
+</div>
+
+<script type="text/plain" id="kml">
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Carte Islande</name>
+<Folder><name><![CDATA[Points d'intérêt]]></name>
+<Placemark><name>Bridge Between Continents - Canyon</name><Point><coordinates>-22.6760921,63.8664621,0</coordinates></Point></Placemark>
+<Placemark><name>Geldingadalir / Fjagradasfjall- Rando</name><description><![CDATA[Sites des éruptions de 2021-2022 et 2024-2025<br>Le sommet avec la vue sur Litli Hrutur (2023) est à 9km]]></description><Point><coordinates>-22.3168454,63.8661097,0</coordinates></Point></Placemark>
+<Placemark><name>Thríhnúkagígur - Volcan</name><description>Descente 100m dans le cratère (payant et cher)</description><Point><coordinates>-21.6989636,63.998462,0</coordinates></Point></Placemark>
+<Placemark><name>Raufarhólshellir - Tunnel</name><Point><coordinates>-21.3955734,63.9399241,0</coordinates></Point></Placemark>
+<Placemark><name>Seljalandsfoss</name><Point><coordinates>-19.9885688,63.6156232,0</coordinates></Point></Placemark>
+<Placemark><name>Skógafoss</name><Point><coordinates>-19.5131612,63.5295,0</coordinates></Point></Placemark>
+<Placemark><name>Dyrhólaey</name><description>Super vue sur les plages noires (dont Reynisfjara)</description><Point><coordinates>-19.1185522,63.4046799,0</coordinates></Point></Placemark>
+<Placemark><name>Kvernufoss</name><Point><coordinates>-19.480234,63.5289417,0</coordinates></Point></Placemark>
+<Placemark><name>Þórsmörk - Rando</name><Point><coordinates>-19.482622,63.68072,0</coordinates></Point></Placemark>
+<Placemark><name>Fjaðrárgljúfur - Canyon</name><Point><coordinates>-18.1718159,63.771279,0</coordinates></Point></Placemark>
+<Placemark><name>Lómagnúpur</name><Point><coordinates>-17.4787106,63.9561783,0</coordinates></Point></Placemark>
+<Placemark><name>Svartifoss</name><Point><coordinates>-16.9753082,64.0275282,0</coordinates></Point></Placemark>
+<Placemark><name>Svínafellsjökull - Glacier</name><Point><coordinates>-16.8934114,63.9999897,0</coordinates></Point></Placemark>
+<Placemark><name>Múlagljúfur - Canyon</name><Point><coordinates>-16.4588,63.98958,0</coordinates></Point></Placemark>
+<Placemark><name>Jökulsárlón - Glacier</name><Point><coordinates>-16.1797389,64.0480353,0</coordinates></Point></Placemark>
+<Placemark><name>Landmannalaugar - Rando</name><Point><coordinates>-19.067,63.983,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðaskál - Cratère</name><Point><coordinates>-19.576334,64.0369034,0</coordinates></Point></Placemark>
+<Placemark><name>Gjáin - Forêt</name><Point><coordinates>-19.7365972,64.1499909,0</coordinates></Point></Placemark>
+<Placemark><name>Secret Lagoon</name><Point><coordinates>-20.3095834,64.1374175,0</coordinates></Point></Placemark>
+<Placemark><name>Gullfoss</name><Point><coordinates>-20.1292891,64.3224309,0</coordinates></Point></Placemark>
+<Placemark><name>Strokkur / Geysir - Geyser</name><Point><coordinates>-20.299508,64.3137795,0</coordinates></Point></Placemark>
+<Placemark><name>Brúarárfoss</name><Point><coordinates>-20.5157467,64.2643026,0</coordinates></Point></Placemark>
+<Placemark><name>Þingvellir - Ballade</name><Point><coordinates>-21.0764491,64.2821725,0</coordinates></Point></Placemark>
+<Placemark><name>Glymur - Rando</name><Point><coordinates>-21.2517371,64.391116,0</coordinates></Point></Placemark>
+<Placemark><name>Kerið - Cratère</name><Point><coordinates>-20.8851466,64.0412785,0</coordinates></Point></Placemark>
+<Placemark><name>Hvammsvik Hot Springs</name><Point><coordinates>-21.5643303,64.3735684,0</coordinates></Point></Placemark>
+<Placemark><name>Hraunfossar</name><Point><coordinates>-20.9771716,64.7029006,0</coordinates></Point></Placemark>
+<Placemark><name>Grábrók - Cratère</name><Point><coordinates>-21.5622222,64.7816667,0</coordinates></Point></Placemark>
+<Placemark><name>Glanni</name><Point><coordinates>-21.5474832,64.7536877,0</coordinates></Point></Placemark>
+<Placemark><name>Vidgelmir - Cave</name><Point><coordinates>-20.801851,64.7531253,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjadalur Hot Spring Thermal River</name><description>Randonnée 2h30</description><Point><coordinates>-21.2225973,64.0486398,0</coordinates></Point></Placemark>
+<Placemark><name>Hengifoss</name><Point><coordinates>-14.8895819,65.0956779,0</coordinates></Point></Placemark>
+<Placemark><name>Vestrahorn - Montagne</name><Point><coordinates>-14.9728055,64.2645215,0</coordinates></Point></Placemark>
+<Placemark><name>Hvalnes / Eystrahorn - Phare</name><Point><coordinates>-14.5401412,64.4023333,0</coordinates></Point></Placemark>
+<Placemark><name>Vök Baths</name><Point><coordinates>-14.4469872,65.3030639,0</coordinates></Point></Placemark>
+<Placemark><name>Stuðlagil - Canyon</name><Point><coordinates>-15.3071826,65.1633917,0</coordinates></Point></Placemark>
+<Placemark><name>Hvítserkur - Rocher</name><Point><coordinates>-20.6351928,65.6088705,0</coordinates></Point></Placemark>
+<Placemark><name>Dettifoss</name><Point><coordinates>-16.384576,65.8146662,0</coordinates></Point></Placemark>
+<Placemark><name>Lækjavik - Rocher</name><Point><coordinates>-14.4936011,64.4764126,0</coordinates></Point></Placemark>
+<Placemark><name>Seljavallalaug - Piscine</name><Point><coordinates>-19.6064079,63.5661559,0</coordinates></Point></Placemark>
+<Placemark><name>Ytri Tunga - Plage/Phoques</name><Point><coordinates>-23.0803176,64.8027417,0</coordinates></Point></Placemark>
+<Placemark><name>Búðakirkja</name><Point><coordinates>-23.3842157,64.8216538,0</coordinates></Point></Placemark>
+<Placemark><name>Lóndrangar - Rocher</name><Point><coordinates>-23.7846095,64.732527,0</coordinates></Point></Placemark>
+<Placemark><name>Gerðuberg - Falaise basaltique</name><Point><coordinates>-22.3589141,64.8606553,0</coordinates></Point></Placemark>
+<Placemark><name>Bjarnarfoss</name><Point><coordinates>-23.403502,64.8479186,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðfeldsgjá - Gorge</name><Point><coordinates>-23.6468194,64.7992305,0</coordinates></Point></Placemark>
+<Placemark><name>Vatnshellir - Tunnel</name><Point><coordinates>-23.8182513,64.7478897,0</coordinates></Point></Placemark>
+<Placemark><name>Djúpalónssandur - Plage</name><Point><coordinates>-23.9005197,64.7522892,0</coordinates></Point></Placemark>
+<Placemark><name>Saxhóll - Cratère</name><Point><coordinates>-23.924576,64.850947,0</coordinates></Point></Placemark>
+<Placemark><name>Svöðufoss</name><Point><coordinates>-23.8118111,64.8952235,0</coordinates></Point></Placemark>
+<Placemark><name>Kirkjufell - Montagne</name><Point><coordinates>-23.3069444,64.9416667,0</coordinates></Point></Placemark>
+<Placemark><name>Husafell - Bains chauds</name><description>Il y a une petite rando pour y accéder, c'est accompagné et donc limité à 1h-1h30</description><Point><coordinates>-20.8685815,64.699259,0</coordinates></Point></Placemark>
+<Placemark><name>Selvallafoss</name><Point><coordinates>-22.9072753,64.9413727,0</coordinates></Point></Placemark>
+<Placemark><name>Goðafoss</name><Point><coordinates>-17.5501919,65.6827782,0</coordinates></Point></Placemark>
+<Placemark><name>Grjótagjá - Grotte</name><Point><coordinates>-16.8830406,65.6262263,0</coordinates></Point></Placemark>
+<Placemark><name>Námafjall - Hverir - Site géothermique</name><Point><coordinates>-16.8093111,65.6409144,0</coordinates></Point></Placemark>
+<Placemark><name>Krafla - Volcan</name><description>Avec son lac bleu Viti</description><Point><coordinates>-16.7544199,65.7171196,0</coordinates></Point></Placemark>
+<Placemark><name>Geosea - Spa</name><Point><coordinates>-17.3605221,66.0521926,0</coordinates></Point></Placemark>
+<Placemark><name>Hverfjall - Cratère</name><Point><coordinates>-16.8716667,65.6086111,0</coordinates></Point></Placemark>
+<Placemark><name>Aldeyjarfoss</name><Point><coordinates>-17.3369408,65.3664613,0</coordinates></Point></Placemark>
+<Placemark><name>Faxi</name><Point><coordinates>-20.3372209,64.2254194,0</coordinates></Point></Placemark>
+<Placemark><name>Ásbyrgi - Canyon</name><Point><coordinates>-16.505538,66.0177725,0</coordinates></Point></Placemark>
+<Placemark><name>Foss</name><Point><coordinates>-18.0593515,65.6938848,0</coordinates></Point></Placemark>
+<Placemark><name>Hvannagil - Rando</name><Point><coordinates>-14.945382,64.4464058,0</coordinates></Point></Placemark>
+<Placemark><name>Skútustaðagígar - Pseudo-cratères</name><Point><coordinates>-17.0347043,65.5708874,0</coordinates></Point></Placemark>
+<Placemark><name>Bjórböðin - Spa &amp; Restaurant</name><description>Bains à la bière</description><Point><coordinates>-18.3621559,65.944992,0</coordinates></Point></Placemark>
+<Placemark><name>Krauma - Spa</name><Point><coordinates>-21.4111857,64.6644782,0</coordinates></Point></Placemark>
+<Placemark><name>Sigöldugljúfur - Canyon</name><Point><coordinates>-19.125327,64.1578766,0</coordinates></Point></Placemark>
+<Placemark><name>Bláhylur - Hnausapollur View Point</name><Point><coordinates>-19.031271,64.0518268,0</coordinates></Point></Placemark>
+<Placemark><name>Grafarkirkja (The oldest church in Iceland)</name><Point><coordinates>-19.3683035,65.869676,0</coordinates></Point></Placemark>
+<Placemark><name>Látrabjarg - Falaise</name><description>Présence de Macareux en début d'été</description><Point><coordinates>-24.5316982,65.5025723,0</coordinates></Point></Placemark>
+<Placemark><name>Dynjandi</name><Point><coordinates>-23.1985749,65.732597,0</coordinates></Point></Placemark>
+<Placemark><name>Hrunalaug - Bain</name><description>Payant et petit - A faire en horaire décalé</description><Point><coordinates>-20.255125,64.1327657,0</coordinates></Point></Placemark>
+<Placemark><name>Krossneslaug - Piscine</name><Point><coordinates>-21.5080452,66.0555905,0</coordinates></Point></Placemark>
+<Placemark><name>Húsárfoss</name><Point><coordinates>-21.726972,66.048139,0</coordinates></Point></Placemark>
+<Placemark><name>Djúpavíkurfoss</name><Point><coordinates>-21.5545944,65.9427087,0</coordinates></Point></Placemark>
+<Placemark><name>Gjörvidalslaug - Bain</name><description>Bain chaud dans une cabane</description><Point><coordinates>-22.5262487,65.7946742,0</coordinates></Point></Placemark>
+<Placemark><name>Hörgshlíðarlaug - Piscine</name><Point><coordinates>-22.6288423,65.8310507,0</coordinates></Point></Placemark>
+<Placemark><name>Bunárfoss</name><Point><coordinates>-23.208614,66.063585,0</coordinates></Point></Placemark>
+<Placemark><name>Önundarfjörður Pier (Holt í Önundarfirði)</name><Point><coordinates>-23.4478393,66.0168839,0</coordinates></Point></Placemark>
+<Placemark><name>Eldborg - Cratère</name><description>Randonnée de 1h-1h30 aller retour</description><Point><coordinates>-22.3039258,64.7740361,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjafoss</name><Point><coordinates>-21.1823212,64.0022561,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðisandur - Plage</name><description>Magnifique plage orange</description><Point><coordinates>-23.9916096,65.4750808,0</coordinates></Point></Placemark>
+<Placemark><name>The Arctic Henge</name><Point><coordinates>-15.9621876,66.4621878,0</coordinates></Point></Placemark>
+<Placemark><name>Urriðafoss</name><Point><coordinates>-20.6721926,63.9246142,0</coordinates></Point></Placemark>
+<Placemark><name>Gljúfurárfoss Waterfall</name><Point><coordinates>-23.3320426,65.7646641,0</coordinates></Point></Placemark>
+<Placemark><name>Valagil Waterfall</name><Point><coordinates>-23.1135406,65.9566624,0</coordinates></Point></Placemark>
+<Placemark><name>Askja</name><Point><coordinates>-16.7485275,65.0110537,0</coordinates></Point></Placemark>
+<Placemark><name>Maelifell</name><Point><coordinates>-18.9383698,63.7994873,0</coordinates></Point></Placemark>
+<Placemark><name>Hellulaug - Bain</name><Point><coordinates>-23.16021,65.5772,0</coordinates></Point></Placemark>
+<Placemark><name>Fagrifoss</name><Point><coordinates>-18.2464662,63.8686353,0</coordinates></Point></Placemark>
+<Placemark><name>Stjórnarfoss</name><Point><coordinates>-18.0613013,63.799752,0</coordinates></Point></Placemark>
+<Placemark><name>Hrafnabjargafoss</name><Point><coordinates>-17.3394643,65.3397034,0</coordinates></Point></Placemark>
+<Placemark><name>Dimmuborgir - Formations de lave</name><Point><coordinates>-16.91228,65.5912203,0</coordinates></Point></Placemark>
+<Placemark><name>Nykurhylsfoss (Sveinsstekksfoss)</name><Point><coordinates>-14.4815147,64.7529519,0</coordinates></Point></Placemark>
+<Placemark><name>Nauthúsagil - Gorge</name><Point><coordinates>-19.8589803,63.6738837,0</coordinates></Point></Placemark>
+<Placemark><name>Gígjagjá - Ioda cave</name><Point><coordinates>-18.7645585,63.4169784,0</coordinates></Point></Placemark>
+<Placemark><name>Hjálparfoss</name><Point><coordinates>-19.8494937,64.1159524,0</coordinates></Point></Placemark>
+<Placemark><name>Folaldafoss</name><Point><coordinates>-14.5594447,64.8036741,0</coordinates></Point></Placemark>
+<Placemark><name>Hofsós - Piscine</name><Point><coordinates>-19.4108452,65.8957806,0</coordinates></Point></Placemark>
+<Placemark><name>Brúarhlöð</name><description>Rivière glaciaire bleue</description><Point><coordinates>-20.224437,64.2598365,0</coordinates></Point></Placemark>
+<Placemark><name>Strútsfoss</name><Point><coordinates>-15.0220922,64.8943057,0</coordinates></Point></Placemark>
+<Placemark><name>Arnarker - Tunnel de lave</name><Point><coordinates>-21.4950715,63.8929339,0</coordinates></Point></Placemark>
+<Placemark><name>Þakgil</name><Point><coordinates>-18.8887445,63.5309387,0</coordinates></Point></Placemark>
+<Placemark><name>Klifbrekkufossar</name><Point><coordinates>-14.0812959,65.179462,0</coordinates></Point></Placemark>
+<Placemark><name>Borgarfjörður eystri</name><description>Colonnie de macareux entre juin et août : un des meilleurs point de vue</description><Point><coordinates>-13.7563024,65.5424007,0</coordinates></Point></Placemark>
+<Placemark><name>Njarðvík (Stórurð) - Rando</name><Point><coordinates>-13.970832,65.552018,0</coordinates></Point></Placemark>
+<Placemark><name>Fjallsárlón - Glacier</name><Point><coordinates>-16.365923,64.016418,0</coordinates></Point></Placemark>
+<Placemark><name>Breiðamerkursandur - Diamond beach</name><description>Plage avec icebergs échoués</description><Point><coordinates>-16.1777601,64.0455352,0</coordinates></Point></Placemark>
+<Placemark><name>Hofskirkja</name><Point><coordinates>-16.7069046,63.9069526,0</coordinates></Point></Placemark>
+<Placemark><name>Ingólfshöfði Puffin Tour</name><description>Trajet en tracteur et remorque dans la lagune pour aller observer les macareux</description><Point><coordinates>-16.6682766,63.862714,0</coordinates></Point></Placemark>
+<Placemark><name>Hijallanes - Rando</name><description>Vue sur le glacier Skálafellsjökull</description><Point><coordinates>-15.6853739,64.2474044,0</coordinates></Point></Placemark>
+<Placemark><name>Háifoss</name><Point><coordinates>-19.6868532,64.2078881,0</coordinates></Point></Placemark>
+<Placemark><name>Leirhnjúkur - Site géothermique</name><Point><coordinates>-16.7941224,65.720778,0</coordinates></Point></Placemark>
+<Placemark><name>Hafragilsfoss</name><Point><coordinates>-16.4005494,65.8322892,0</coordinates></Point></Placemark>
+<Placemark><name>Höfði - Rando</name><description>Petit coin de nature très joli avec formations de lave au lieu de lacs</description><Point><coordinates>-16.9507396,65.5798002,0</coordinates></Point></Placemark>
+<Placemark><name>Ullarfoss</name><Point><coordinates>-17.509318,65.7760249,0</coordinates></Point></Placemark>
+<Placemark><name>Rjukandafoss</name><Point><coordinates>-15.0734561,65.3311662,0</coordinates></Point></Placemark>
+<Placemark><name>Gufufoss</name><Point><coordinates>-14.0575765,65.2398959,0</coordinates></Point></Placemark>
+<Placemark><name>Gljúfurfoss</name><Point><coordinates>-14.1212343,65.2305163,0</coordinates></Point></Placemark>
+<Placemark><name>Haífoss</name><Point><coordinates>-14.079892,65.230633,0</coordinates></Point></Placemark>
+<Placemark><name>Búðarárfoss</name><Point><coordinates>-14.2006479,65.0419798,0</coordinates></Point></Placemark>
+<Placemark><name>Djupivogur - Phare</name><Point><coordinates>-14.2938205,64.6681347,0</coordinates></Point></Placemark>
+<Placemark><name>Barkináfoss</name><Point><coordinates>-14.474352,64.5971438,0</coordinates></Point></Placemark>
+<Placemark><name>Guðrúnarlaug - Bain</name><Point><coordinates>-21.8053121,65.246372,0</coordinates></Point></Placemark>
+<Placemark><name>Ullarfoss (Vesturland)</name><Point><coordinates>-21.1071724,65.1346468,0</coordinates></Point></Placemark>
+<Placemark><name>Hveradalir - Site géothermique</name><Point><coordinates>-21.3983631,64.0207599,0</coordinates></Point></Placemark>
+<Placemark><name>Sundlaugin Laugarnesi Birkimel - Bain</name><Point><coordinates>-23.4056938,65.5192965,0</coordinates></Point></Placemark>
+<Placemark><name>Jökulsá á Dal</name><description>Point de vue sur rivière bleue encaissée</description><Point><coordinates>-14.595175,65.4359845,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðufossar</name><Point><coordinates>-19.3397033,64.0202533,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðauga - Chute et Bassin coloré</name><Point><coordinates>-19.348632,64.00442,0</coordinates></Point></Placemark>
+<Placemark><name>Krakatindur - Montagne</name><Point><coordinates>-19.4716667,64.0130556,0</coordinates></Point></Placemark>
+<Placemark><name>Dómadalsvatn - Lac</name><Point><coordinates>-19.1505456,64.0359658,0</coordinates></Point></Placemark>
+<Placemark><name>Stútur - Cratère</name><Point><coordinates>-19.0407793,64.0130356,0</coordinates></Point></Placemark>
+<Placemark><name>Sigoldufoss</name><Point><coordinates>-19.1295497,64.1698071,0</coordinates></Point></Placemark>
+<Placemark><name>Axlafoss waterfall</name><Point><coordinates>-18.7643427,63.8065279,0</coordinates></Point></Placemark>
+<Placemark><name>Hveravellir - Site géothermique</name><Point><coordinates>-19.5455556,64.8672222,0</coordinates></Point></Placemark>
+<Placemark><name>Þórufoss</name><description>Vue dans Game Of Thrones</description><Point><coordinates>-21.3700709,64.2607334,0</coordinates></Point></Placemark>
+<Placemark><name>Helgufoss</name><Point><coordinates>-21.531741,64.174959,0</coordinates></Point></Placemark>
+<Placemark><name>Grundarfoss</name><Point><coordinates>-23.220731,64.9104417,0</coordinates></Point></Placemark>
+<Placemark><name>Meleyri - Plage</name><Point><coordinates>-14.0371286,64.7848008,0</coordinates></Point></Placemark>
+<Placemark><name>Mjóifjörður - Epave</name><Point><coordinates>-13.790214,65.2038199,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðhólar</name><Point><coordinates>-21.7516667,64.0955556,0</coordinates></Point></Placemark>
+<Placemark><name>Waterfall Circle</name><Point><coordinates>-15.3515282,64.8861397,0</coordinates></Point></Placemark>
+<Placemark><name>Slæðufoss</name><Point><coordinates>-15.3659199,64.8862328,0</coordinates></Point></Placemark>
+<Placemark><name>Kirkjufoss</name><Point><coordinates>-15.3447577,64.8703294,0</coordinates></Point></Placemark>
+<Placemark><name>Fardagafoss</name><Point><coordinates>-14.3327321,65.2679759,0</coordinates></Point></Placemark>
+<Placemark><name>Kolugljúfur - Canyon</name><Point><coordinates>-20.5712959,65.3333817,0</coordinates></Point></Placemark>
+<Placemark><name>Kálfshamarsviti - Colonnes basalte</name><Point><coordinates>-20.4329997,66.0172379,0</coordinates></Point></Placemark>
+<Placemark><name>Torfhúsin I Hjarðarhaga - Cabanes</name><Point><coordinates>-14.9791358,65.3509788,0</coordinates></Point></Placemark>
+<Placemark><name>Dverghamrar - Colonnes basalte</name><Point><coordinates>-17.861265,63.8492446,0</coordinates></Point></Placemark>
+<Placemark><name>Gjárfoss</name><Point><coordinates>-19.7367118,64.1511573,0</coordinates></Point></Placemark>
+<Placemark><name>Grófarlækjarfoss</name><Point><coordinates>-16.6183149,63.8975574,0</coordinates></Point></Placemark>
+<Placemark><name>Kvíárjökull - Glacier</name><Point><coordinates>-16.4388474,63.938989,0</coordinates></Point></Placemark>
+<Placemark><name>Snaedalsfoss</name><Point><coordinates>-14.538337,64.6429861,0</coordinates></Point></Placemark>
+<Placemark><name>Stampar - Cratère</name><Point><coordinates>-22.6818174,63.8453764,0</coordinates></Point></Placemark>
+<Placemark><name>Gunnuhver - Site géothermique</name><Point><coordinates>-22.6845048,63.8192048,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjanes - Phare</name><Point><coordinates>-22.7044816,63.815877,0</coordinates></Point></Placemark>
+<Placemark><name>Brimketill - Lava rock pool</name><Point><coordinates>-22.605967,63.8191906,0</coordinates></Point></Placemark>
+<Placemark><name>Hólmsárfossar</name><Point><coordinates>-18.8451646,63.8382814,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðibotn - Cratère</name><Point><coordinates>-18.8372304,63.8402945,0</coordinates></Point></Placemark>
+<Placemark><name>Bolafjall - Point de vue</name><Point><coordinates>-23.3311844,66.1777113,0</coordinates></Point></Placemark>
+<Placemark><name>Hrossaborg - Cratère</name><description>Lieu de tournage de Oblivion (stade)</description><Point><coordinates>-16.2608333,65.6136111,0</coordinates></Point></Placemark>
+<Placemark><name>Gluggafoss (Merkjárfoss)</name><Point><coordinates>-19.8925782,63.7209305,0</coordinates></Point></Placemark>
+<Placemark><name>Þórðarfoss</name><Point><coordinates>-19.8973309,63.7218239,0</coordinates></Point></Placemark>
+<Placemark><name>Hoffell - Bains</name><Point><coordinates>-15.3442919,64.396936,0</coordinates></Point></Placemark>
+<Placemark><name>Stokksnes - Plage</name><Point><coordinates>-14.9698591,64.2464082,0</coordinates></Point></Placemark>
+<Placemark><name>Réttarfoss</name><Point><coordinates>-16.4354691,65.8797953,0</coordinates></Point></Placemark>
+<Placemark><name>Gýgjarfoss</name><Point><coordinates>-19.3972144,64.704202,0</coordinates></Point></Placemark>
+<Placemark><name>Hjorleifshöfði - Rando</name><Point><coordinates>-18.7660392,63.4238739,0</coordinates></Point></Placemark>
+<Placemark><name>Laugarás Lagoon</name><Point><coordinates>-20.5073701,64.1127997,0</coordinates></Point></Placemark>
+<Placemark><name>Stóra Sandvík - Plage</name><description>Plage de sable noir avec dunes vertes</description><Point><coordinates>-22.6993676,63.86001,0</coordinates></Point></Placemark>
+<Placemark><name>Hafnarberg - Falaises</name><description>Aussi appelé Valahnúkur</description><Point><coordinates>-22.7369601,63.881376,0</coordinates></Point></Placemark>
+<Placemark><name>Haleyjarbunga - Cratère</name><Point><coordinates>-22.6652778,63.8166667,0</coordinates></Point></Placemark>
+<Placemark><name>Geirfuglinn - Sculpture</name><Point><coordinates>-22.7151058,63.8124987,0</coordinates></Point></Placemark>
+<Placemark><name>Trölladyngja - Volcan</name><Point><coordinates>-22.1007839,63.9323702,0</coordinates></Point></Placemark>
+<Placemark><name>Lambafellsgjá - Rando</name><description>Reykjanesbraut Road Nr. 41. Après l'usine d'aluminum prendre vers le sud sur la route de Keilir. Puis ne pas prendre la bifurcation vers Keilir mais continuer tout droit</description><Point><coordinates>-22.0863762,63.9502435,0</coordinates></Point></Placemark>
+<Placemark><name>Blue Lagoon - Spa</name><Point><coordinates>-22.4543819,63.8815758,0</coordinates></Point></Placemark>
+<Placemark><name>Sky Lagoon - Spa</name><Point><coordinates>-21.9462908,64.1164891,0</coordinates></Point></Placemark>
+<Placemark><name>Laugarvatn Fontana - Spa</name><Point><coordinates>-20.730172,64.2147063,0</coordinates></Point></Placemark>
+<Placemark><name>Forest Lagoon - Spa</name><Point><coordinates>-18.0420694,65.6700871,0</coordinates></Point></Placemark>
+<Placemark><name>Hafrahvammar - Canyon</name><Point><coordinates>-15.7557172,64.9793106,0</coordinates></Point></Placemark>
+<Placemark><name>Laugarvellir - Chute &amp; bain</name><Point><coordinates>-15.7597801,65.00568,0</coordinates></Point></Placemark>
+<Placemark><name>Grettirslaug - Bain</name><Point><coordinates>-19.7365201,65.8822333,0</coordinates></Point></Placemark>
+<Placemark><name>Jökulsárgljúfur - Canyon</name><Point><coordinates>-16.5371371,65.9291324,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðhólar - Colline</name><Point><coordinates>-16.524444,65.950278,0</coordinates></Point></Placemark>
+<Placemark><name>Hljóðaklettar - Orgue</name><Point><coordinates>-16.5373314,65.9359189,0</coordinates></Point></Placemark>
+<Placemark><name>Heydalur - Hôtel Piscine</name><Point><coordinates>-22.6785328,65.8434649,0</coordinates></Point></Placemark>
+<Placemark><name>Seltún - Site géothermique</name><Point><coordinates>-22.0548326,63.8957643,0</coordinates></Point></Placemark>
+<Placemark><name>Gígvatnsvatn - Lac turquoise</name><Point><coordinates>-22.0548267,63.8845637,0</coordinates></Point></Placemark>
+<Placemark><name>Ásólfsskálakirkja - Rando</name><description>Randonnée pour Midskalagil canyon</description><Point><coordinates>-19.7978037,63.5734162,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjanes - Hôtel Piscine</name><Point><coordinates>-22.427724,65.9278417,0</coordinates></Point></Placemark>
+<Placemark><name>Innra-Hvannagil - Rando</name><Point><coordinates>-13.9248838,65.5609121,0</coordinates></Point></Placemark>
+<Placemark><name>Surtshellir - Tunnel de lave</name><Point><coordinates>-20.7238197,64.7815135,0</coordinates></Point></Placemark>
+<Placemark><name>Karlinn - Formation rocheuse</name><description>Indiqué Hraunkarl, rocher en forme de tête et visage</description><Point><coordinates>-20.7514451,64.7637207,0</coordinates></Point></Placemark>
+<Placemark><name>Fosslaug - Bain (closed)</name><Point><coordinates>-19.3835888,65.4942163,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjafoss (closed)</name><Point><coordinates>-19.3824958,65.494598,0</coordinates></Point></Placemark>
+<Placemark><name>Engjahver - Site géothermique</name><description>15-20 minutes à pieds depuis le parking de Gigvatnsvatn</description><Point><coordinates>-22.0322222,63.8894444,0</coordinates></Point></Placemark>
+<Placemark><name>Bíldudalur - Plage turquoise</name><description>Prendre la 619 pendant 2km depuis le nord de Bíldudalur</description><Point><coordinates>-23.6006172,65.6863785,0</coordinates></Point></Placemark>
+<Placemark><name>Macareux (Dyrhólaey)</name><Point><coordinates>-19.1039713,63.4033534,0</coordinates></Point></Placemark>
+<Placemark><name>Innri-Barðsvogur</name><Point><coordinates>-24.4944105,65.4912947,0</coordinates></Point></Placemark>
+<Placemark><name>Eldhraun - Champ de lave</name><Point><coordinates>-18.1610367,63.7458674,0</coordinates></Point></Placemark>
+<Placemark><name>Landbrotalaug - Site géothermique</name><Point><coordinates>-22.3184279,64.832254,0</coordinates></Point></Placemark>
+<Placemark><name>Ljósufjöll - Cratère</name><Point><coordinates>-22.23,64.87,0</coordinates></Point></Placemark>
+<Placemark><name>Drifandagil - Chute d'eau</name><Point><coordinates>-21.736111,65.320278,0</coordinates></Point></Placemark>
+<Placemark><name>Þingmannaá - Chute d'eau</name><Point><coordinates>-23.1120674,65.5837169,0</coordinates></Point></Placemark>
+<Placemark><name>Mígandifoss</name><description>Point de vue sur la chute d'eau Mígandifoss</description><Point><coordinates>-18.5261813,66.0555806,0</coordinates></Point></Placemark>
+<Placemark><name>Ytri-Rauðarmelskúla - Cratère</name><Point><coordinates>-22.3445509,64.8763163,0</coordinates></Point></Placemark>
+<Placemark><name>Pollurinn - Bain</name><Point><coordinates>-23.8948626,65.6490856,0</coordinates></Point></Placemark>
+<Placemark><name>Fossfjörður - Chute d'eau</name><Point><coordinates>-23.5375822,65.6014618,0</coordinates></Point></Placemark>
+<Placemark><name>Tröð - Point de vue</name><Point><coordinates>-22.9422779,66.0366973,0</coordinates></Point></Placemark>
+<Placemark><name>Lambagilsfoss</name><Point><coordinates>-23.0056091,65.9067176,0</coordinates></Point></Placemark>
+<Placemark><name>Goðafoss (Bjarnarfjörður)</name><Point><coordinates>-21.4971569,65.7843452,0</coordinates></Point></Placemark>
+<Placemark><name>Bæjarárfoss</name><Point><coordinates>-21.473101,65.919136,0</coordinates></Point></Placemark>
+<Placemark><name>Drangurinn í Drangshlíð - Maison</name><Point><coordinates>-19.5546984,63.5241208,0</coordinates></Point></Placemark>
+<Placemark><name>Kerlingarfoss</name><Point><coordinates>-23.7978978,64.8947832,0</coordinates></Point></Placemark>
+<Placemark><name>Bæjarfoss</name><Point><coordinates>-23.720281,64.8926101,0</coordinates></Point></Placemark>
+<Placemark><name>Svörtuloft - Phare &amp; Falaises</name><Point><coordinates>-24.0390958,64.8638006,0</coordinates></Point></Placemark>
+<Placemark><name>Flögufoss</name><Point><coordinates>-14.3786629,64.8179661,0</coordinates></Point></Placemark>
+<Placemark><name>Stuðlafoss</name><Point><coordinates>-15.2740367,65.1745067,0</coordinates></Point></Placemark>
+<Placemark><name>Hvitarvatn - Lac</name><Point><coordinates>-19.7766503,64.5801213,0</coordinates></Point></Placemark>
+<Placemark><name>Bláfjallafoss</name><Point><coordinates>-18.841342,63.759492,0</coordinates></Point></Placemark>
+<Placemark><name>Lakagígar</name><description>Cratères de Laki</description><Point><coordinates>-18.237803,64.0706682,0</coordinates></Point></Placemark>
+<Placemark><name>Skútafoss</name><Point><coordinates>-14.9476713,64.3420963,0</coordinates></Point></Placemark>
+<Placemark><name>Hænubrekkufoss</name><Point><coordinates>-14.6119809,64.8086233,0</coordinates></Point></Placemark>
+<Placemark><name>Point de vue (Mígandifoss)</name><Point><coordinates>-18.5363956,66.0729598,0</coordinates></Point></Placemark>
+<Placemark><name>Huldufoss</name><Point><coordinates>-18.6140578,63.9072832,0</coordinates></Point></Placemark>
+<Placemark><name>Caves de Laugarvatn</name><Point><coordinates>-20.8845395,64.2161837,0</coordinates></Point></Placemark>
+<Placemark><name>Hveragarðurinn - Site géothermique</name><Point><coordinates>-21.1872924,64.0007289,0</coordinates></Point></Placemark>
+<Placemark><name>Guðlaug - Bain</name><Point><coordinates>-22.0599172,64.3170179,0</coordinates></Point></Placemark>
+<Placemark><name>Klukkufoss</name><Point><coordinates>-23.861702,64.865874,0</coordinates></Point></Placemark>
+<Placemark><name>Rauðhóll - Rando</name><Point><coordinates>-23.882664,64.865032,0</coordinates></Point></Placemark>
+<Placemark><name>Helgafell - Rando</name><Point><coordinates>-21.8752814,64.0263531,0</coordinates></Point></Placemark>
+<Placemark><name>Graenihryggur - Rando</name><description>15 km A/R - D+ 675m - entre 6h et 7h avec passages à gué : /!\ météo les jours précédents</description><Point><coordinates>-18.9676761,63.9852357,0</coordinates></Point></Placemark>
+<Placemark><name>Red Volcanic Sands</name><Point><coordinates>-22.2360682,64.8435611,0</coordinates></Point></Placemark>
+<Placemark><name>Hreppslaug</name><Point><coordinates>-21.7024893,64.5374581,0</coordinates></Point></Placemark>
+<Placemark><name>Reindeer Park</name><Point><coordinates>-14.4442779,65.2882842,0</coordinates></Point></Placemark>
+<Placemark><name>Stóra-Dímon - Rando/Point de vue</name><Point><coordinates>-19.9425,63.6758333,0</coordinates></Point></Placemark>
+<Placemark><name>Stòra-Núps Kirkja</name><Point><coordinates>-20.1625751,64.0539279,0</coordinates></Point></Placemark>
+<Placemark><name>Fossabrekkur</name><Point><coordinates>-19.7520591,64.0729883,0</coordinates></Point></Placemark>
+<Placemark><name>Gaukshöfði - Point de vue</name><Point><coordinates>-20.016942,64.0811642,0</coordinates></Point></Placemark>
+<Placemark><name>Þjófafoss</name><description>Accessible par la 26, puis route de Bùrfelsskògur</description><Point><coordinates>-19.866944,64.056944,0</coordinates></Point></Placemark>
+<Placemark><name>Ellifoss</name><Point><coordinates>-19.8309083,64.0613209,0</coordinates></Point></Placemark>
+<Placemark><name>Staðarbjörg - Colonnes de basalte</name><Point><coordinates>-19.410802,65.8951223,0</coordinates></Point></Placemark>
+<Placemark><name>Írárfoss</name><Point><coordinates>-19.8275781,63.5768465,0</coordinates></Point></Placemark>
+<Placemark><name>Vestdalsfossar</name><Point><coordinates>-13.9776892,65.2858566,0</coordinates></Point></Placemark>
+<Placemark><name>Hringsbjarg - Falaise</name><Point><coordinates>-16.9491667,66.1380556,0</coordinates></Point></Placemark>
+<Placemark><name>Iceland Desert - Point de vue</name><Point><coordinates>-15.7615936,65.3416641,0</coordinates></Point></Placemark>
+<Placemark><name>Sard Rock bird</name><Point><coordinates>-18.855336,63.5241418,0</coordinates></Point></Placemark>
+<Placemark><name>Giantess Cave</name><description>Maison pour géants</description><Point><coordinates>-22.5546151,64.0089795,0</coordinates></Point></Placemark>
+<Placemark><name>Lambafellsgjá - Fissure</name><Point><coordinates>-22.0797597,63.9572576,0</coordinates></Point></Placemark>
+<Placemark><name>Dynkur (Búðarhálsfoss)</name><Point><coordinates>-19.1967287,64.3377502,0</coordinates></Point></Placemark>
+<Placemark><name>Markarfljótsgljúfur - Canyon</name><Point><coordinates>-19.4118578,63.748762,0</coordinates></Point></Placemark>
+<Placemark><name>Borgarvirki - Basalte</name><Point><coordinates>-20.5965238,65.4737157,0</coordinates></Point></Placemark>
+<Placemark><name>Glaumbæjarsafn - Musée</name><Point><coordinates>-19.5050199,65.6103897,0</coordinates></Point></Placemark>
+<Placemark><name>Hveradalir (Kerlingarfjöll) - Rando</name><description>Parking pour visite de Hveradalir (Kerlingarfjöll) - Evite la randonnée depuis l'hotel Highland Base (1h30 de montée)</description><Point><coordinates>-19.2785885,64.6463653,0</coordinates></Point></Placemark>
+<Placemark><name>Bain chaud (Highland Base)</name><description>Accessible en rando (1,5 km) depuis l'hotel (Highland Base Kerlingarfjöll)</description><Point><coordinates>-19.2937028,64.6736947,0</coordinates></Point></Placemark>
+<Placemark><name>Hljóðaklettar - Formations de lave</name><Point><coordinates>-16.5469136,65.9315184,0</coordinates></Point></Placemark>
+<Placemark><name>Hljóðaklettar - Point de vue</name><Point><coordinates>-16.5424292,65.9395376,0</coordinates></Point></Placemark>
+<Placemark><name>Búrfell - Cratère</name><description>Randonnée dans le canyon et le cratère de Burfell, un sentier de 5 km avec un dénivelé positif total de 110 m</description><Point><coordinates>-21.8545887,64.0471322,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjafjarðarlaug - Piscine</name><Point><coordinates>-23.4691106,65.6231158,0</coordinates></Point></Placemark>
+<Placemark><name>Sköflungur Ridge - Rando</name><Point><coordinates>-21.3132542,64.1232322,0</coordinates></Point></Placemark>
+<Placemark><name>Sundlaugin Drangsnes - Piscine</name><Point><coordinates>-21.4375288,65.6891834,0</coordinates></Point></Placemark>
+<Placemark><name>Bugsfoss</name><Point><coordinates>-23.6431136,64.8860251,0</coordinates></Point></Placemark>
+<Placemark><name>Fífiútsýni - Point de vue</name><Point><coordinates>-23.58803,64.876294,0</coordinates></Point></Placemark>
+<Placemark><name>Arnarstapi - Rando</name><description>Ballade Arnarstapi - Hellnar</description><Point><coordinates>-23.6224317,64.7695169,0</coordinates></Point></Placemark>
+<Placemark><name>Litlibær - Maison</name><description>Café avec maison ayant abrité 2 familles</description><Point><coordinates>-22.8165761,65.9860823,0</coordinates></Point></Placemark>
+<Placemark><name>Hengill - Rando</name><description>Vallée volcanique avec zone géothermale. Se garer un peu avant sur le parking gratuit indiqué sur Google</description><Point><coordinates>-21.3718498,64.0503252,0</coordinates></Point></Placemark>
+<Placemark><name>Gullfoss - Rando</name><description>Environ 1 km à pied du parking jusqu'à Gullfoss.</description><Point><coordinates>-20.1091145,64.3182249,0</coordinates></Point></Placemark>
+<Placemark><name>Víðimýrarkirkja</name><Point><coordinates>-19.4714833,65.5385591,0</coordinates></Point></Placemark>
+<Placemark><name>Jardin botanique (Akureyri)</name><Point><coordinates>-18.0937138,65.6744937,0</coordinates></Point></Placemark>
+<Placemark><name>Kálfeyrarfoss</name><Point><coordinates>-23.166377,65.734082,0</coordinates></Point></Placemark>
+<Placemark><name>Musée Jón Sigurðsson</name><Point><coordinates>-23.4510731,65.7597302,0</coordinates></Point></Placemark>
+<Placemark><name>Hrafnseyrarkirkja</name><Point><coordinates>-23.4502319,65.7594028,0</coordinates></Point></Placemark>
+<Placemark><name>Langanesviti</name><Point><coordinates>-23.5328557,65.7196603,0</coordinates></Point></Placemark>
+<Placemark><name>Hlauptungufoss</name><Point><coordinates>-20.5166234,64.2533859,0</coordinates></Point></Placemark>
+<Placemark><name>Miðfoss</name><Point><coordinates>-20.5146809,64.2581554,0</coordinates></Point></Placemark>
+<Placemark><name>Kæfufoss</name><Point><coordinates>-19.4946487,63.5493316,0</coordinates></Point></Placemark>
+<Placemark><name>Skálabrekkufoss</name><Point><coordinates>-19.4962047,63.5487598,0</coordinates></Point></Placemark>
+<Placemark><name>Rollutorfufoss</name><Point><coordinates>-19.500726,63.545697,0</coordinates></Point></Placemark>
+<Placemark><name>Innri-Fellsfoss</name><Point><coordinates>-19.501492,63.544631,0</coordinates></Point></Placemark>
+<Placemark><name>Fremri-Fellsfoss</name><Point><coordinates>-19.499926,63.543298,0</coordinates></Point></Placemark>
+<Placemark><name>Hestavaðsfoss</name><Point><coordinates>-19.507462,63.533354,0</coordinates></Point></Placemark>
+<Placemark><name>Fosstorfufoss</name><Point><coordinates>-19.5022626,63.5356377,0</coordinates></Point></Placemark>
+<Placemark><name>Steinbogafoss</name><Point><coordinates>-19.502096,63.538016,0</coordinates></Point></Placemark>
+<Placemark><name>Sólheimajökull</name><Point><coordinates>-19.3719616,63.5306856,0</coordinates></Point></Placemark>
+<Placemark><name>Reynisfjara - Plage sable noir</name><Point><coordinates>-19.0716192,63.4057404,0</coordinates></Point></Placemark>
+<Placemark><name>Lava Show (Vík)</name><Point><coordinates>-19.0101998,63.4183709,0</coordinates></Point></Placemark>
+<Placemark><name>Víkurfjara - Plage sable noir</name><Point><coordinates>-19.0104132,63.4142559,0</coordinates></Point></Placemark>
+<Placemark><name>Hálsanefshellir - Colonnes basaltiques</name><Point><coordinates>-19.0415791,63.4030376,0</coordinates></Point></Placemark>
+<Placemark><name>Elephant Rock (Hesteyrarfjörður)</name><Point><coordinates>-20.3112267,63.4393379,0</coordinates></Point></Placemark>
+<Placemark><name>Þjóðhátíð Amphitheatre</name><Point><coordinates>-20.2988757,63.4431646,0</coordinates></Point></Placemark>
+<Placemark><name>Klif</name><Point><coordinates>-20.2854013,63.44906,0</coordinates></Point></Placemark>
+<Placemark><name>Beautiful Puffin and Shore View</name><Point><coordinates>-20.3013168,63.4282737,0</coordinates></Point></Placemark>
+<Placemark><name>Stórikarl Skoruvíkurbjarg</name><description>Pont d'observation des falaises</description><Point><coordinates>-14.8527086,66.386167,0</coordinates></Point></Placemark>
+<Placemark><name>Fontur</name><description>Phare et falaises</description><Point><coordinates>-14.5331913,66.3784895,0</coordinates></Point></Placemark>
+<Placemark><name>Landbrotalaug Hot Springs</name><Point><coordinates>-22.3159128,64.8320659,0</coordinates></Point></Placemark>
+<Placemark><name>Brúnavík - Rando</name><description>Circuit de randonnée depuis la route 94 (petit parking)</description><Point><coordinates>-13.684834,65.5272531,0</coordinates></Point></Placemark>
+<Placemark><name>Höskuldargerði</name><description>Maison traditionnelle</description><Point><coordinates>-21.2951383,64.6660289,0</coordinates></Point></Placemark>
+<Placemark><name>Krýsuvíkurkirkja</name><Point><coordinates>-22.0617794,63.8684118,0</coordinates></Point></Placemark>
+<Placemark><name>Bleiksárgljúfur</name><Point><coordinates>-19.7918778,63.7182234,0</coordinates></Point></Placemark>
+<Placemark><name>Gljúfrabúi</name><Point><coordinates>-19.9864486,63.6208631,0</coordinates></Point></Placemark>
+<Placemark><name>Garður - Phare</name><Point><coordinates>-22.6936508,64.0829471,0</coordinates></Point></Placemark>
+<Placemark><name>Gervidalsárfoss</name><Point><coordinates>-22.553962,65.783794,0</coordinates></Point></Placemark>
+<Placemark><name>Stykkishólmskirkja</name><Point><coordinates>-22.7219106,65.0737962,0</coordinates></Point></Placemark>
+<Placemark><name>Súgandisey</name><Point><coordinates>-22.723368,65.0802371,0</coordinates></Point></Placemark>
+<Placemark><name>Helgafell (Snæfellsnes)</name><Point><coordinates>-22.7279,65.0426,0</coordinates></Point></Placemark>
+<Placemark><name>Berserkjahraun</name><description>Randonnée avec point de vue au sommet</description><Point><coordinates>-22.9171566,64.9626331,0</coordinates></Point></Placemark>
+<Placemark><name>The Lava Church</name><Point><coordinates>-16.5344778,65.937789,0</coordinates></Point></Placemark>
+<Placemark><name>Selárdalslaug</name><Point><coordinates>-14.9113125,65.8024375,0</coordinates></Point></Placemark>
+<Placemark><name>Kolbeinstangi Lighthouse</name><Point><coordinates>-14.7922375,65.768887,0</coordinates></Point></Placemark>
+<Placemark><name>Gljúfursárfoss</name><Point><coordinates>-14.6731003,65.7464091,0</coordinates></Point></Placemark>
+<Placemark><name>Ljósastapi Fíllinn Elephant Rock</name><Point><coordinates>-14.5731574,65.7570586,0</coordinates></Point></Placemark>
+<Placemark><name>Útsýnisstaður</name><description>Point de vue sur la baie</description><Point><coordinates>-14.434461,65.713736,0</coordinates></Point></Placemark>
+<Placemark><name>Trailhead Landsendi</name><Point><coordinates>-14.4055625,65.7089375,0</coordinates></Point></Placemark>
+<Placemark><name>Beljandi Brewery</name><Point><coordinates>-14.0086181,64.7920694,0</coordinates></Point></Placemark>
+<Placemark><name>Stórhöfði</name><Point><coordinates>-20.2884974,63.3990643,0</coordinates></Point></Placemark>
+<Placemark><name>Stórhöfðaviti</name><Point><coordinates>-20.2880408,63.3998994,0</coordinates></Point></Placemark>
+<Placemark><name>Icons of Iceland</name><Point><coordinates>-20.2935592,63.4003496,0</coordinates></Point></Placemark>
+<Placemark><name>Kárahnjúkavirkjun</name><description>Barrage et centrale électrique. Vues sur le lac et le début du Canyon menant à Studlagil</description><Point><coordinates>-15.7928056,64.9471711,0</coordinates></Point></Placemark>
+<Placemark><name>Sauðafoss</name><Point><coordinates>-19.9698445,63.6135526,0</coordinates></Point></Placemark>
+<Placemark><name>Páskahellir - Grotte</name><Point><coordinates>-13.6407384,65.1576486,0</coordinates></Point></Placemark>
+<Placemark><name>Christmas House</name><description>Magasin d'articles de Noel</description><Point><coordinates>-18.092157,65.5802038,0</coordinates></Point></Placemark>
+<Placemark><name>Petting Zoo Daladýrð</name><Point><coordinates>-17.8605484,65.6544729,0</coordinates></Point></Placemark>
+<Placemark><name>Nesjavellir - Rando</name><description>Randonnée 2h30</description><Point><coordinates>-21.2694152,64.1065263,0</coordinates></Point></Placemark>
+<Placemark><name>Fjöruböðin</name><description>Bains chaud dont 1 dans une coque de bateau</description><Point><coordinates>-18.304088,65.9224979,0</coordinates></Point></Placemark>
+<Placemark><name>Þjóðveldisbærinn</name><description>Musée d'histoire - Vieilles maisons typiques</description><Point><coordinates>-19.8233328,64.1170199,0</coordinates></Point></Placemark>
+<Placemark><name>Foss (toboggan)</name><description>Chute d'eau toboggan</description><Point><coordinates>-14.9127361,65.367625,0</coordinates></Point></Placemark>
+<Placemark><name>Loftsalahellir Cave</name><Point><coordinates>-19.1517751,63.4219252,0</coordinates></Point></Placemark>
+<Placemark><name>Húsadalur - Volcano Huts</name><Point><coordinates>-19.540869,63.6910119,0</coordinates></Point></Placemark>
+<Placemark><name>Blabjorg Resort</name><Point><coordinates>-13.8159537,65.5276765,0</coordinates></Point></Placemark>
+<Placemark><name>Cratères rouges et noirs</name><description>Petite randonnée pour monter au sommet</description><Point><coordinates>-19.0497893,64.065406,0</coordinates></Point></Placemark>
+<Placemark><name>Krýsuvíkurberg - Falaises</name><Point><coordinates>-22.0990299,63.836012,0</coordinates></Point></Placemark>
+<Placemark><name>Þerribjörg Sea Cliffs</name><Point><coordinates>-14.3510791,65.7587082,0</coordinates></Point></Placemark>
+<Placemark><name>Landsendi - Falaises</name><Point><coordinates>-13.7280506,65.3585805,0</coordinates></Point></Placemark>
+<Placemark><name>Þverárgil</name><description>Canyon coloré</description><Point><coordinates>-14.8913514,65.6630603,0</coordinates></Point></Placemark>
+<Placemark><name>Fuglabjarganes - Formations rocheuses</name><Point><coordinates>-14.7351047,65.8470042,0</coordinates></Point></Placemark>
+<Placemark><name>Heinabergsjökull</name><Point><coordinates>-15.6509219,64.2980334,0</coordinates></Point></Placemark>
+<Placemark><name>Fláajökull - Parking Glacier</name><Point><coordinates>-15.5593936,64.323109,0</coordinates></Point></Placemark>
+<Placemark><name>Bryggjusauna</name><Point><coordinates>-23.1258204,66.0703554,0</coordinates></Point></Placemark>
+<Placemark><name>Skyggnisvatn</name><description>Lac très connu car photogénique en vue aérienne (mélange de couleurs avec la rivière)</description><Point><coordinates>-18.9404773,64.0941002,0</coordinates></Point></Placemark>
+<Placemark><name>Ljótipollur</name><Point><coordinates>-19.0065052,64.0370186,0</coordinates></Point></Placemark>
+<Placemark><name>Kerling - Formation rocheuse</name><description>Coordonnées GPS : 64.6361, -19.2662</description><Point><coordinates>-19.2662,64.6361,0</coordinates></Point></Placemark>
+<Placemark><name>F985 - Route vers Skalafellsjökull</name><description>Vue sur le glacier</description><Point><coordinates>-15.6930735,64.2241951,0</coordinates></Point></Placemark>
+<Placemark><name>Skalafellsjökull</name><description>Vue sur le glacier par la route F985</description><Point><coordinates>-15.842035,64.2555572,0</coordinates></Point></Placemark>
+<Placemark><name>Ófærufoss</name><Point><coordinates>-18.617606,63.96428,0</coordinates></Point></Placemark>
+<Placemark><name>Eldgjá</name><description>Randonnée autour du canyon (couleur rouge)</description><Point><coordinates>-18.6082273,63.9663704,0</coordinates></Point></Placemark>
+<Placemark><name>Glacier viewpoint</name><description>A tester</description><Point><coordinates>-17.11642,63.99348,0</coordinates></Point></Placemark>
+<Placemark><name>F228 - Route vers Skyggnisvatn</name><Point><coordinates>-19.0633366,64.1908534,0</coordinates></Point></Placemark>
+<Placemark><name>Holtskirkja</name><Point><coordinates>-23.4335445,66.0063849,0</coordinates></Point></Placemark>
+<Placemark><name>Svalvogaviti</name><Point><coordinates>-23.845445,65.9099083,0</coordinates></Point></Placemark>
+<Placemark><name>Hrafnseyrarheiði - mountain pass</name><Point><coordinates>-23.4338897,65.8063311,0</coordinates></Point></Placemark>
+<Placemark><name>Heimaklettur</name><description>Randonnée avec vues sur les iles</description><Point><coordinates>-20.2640753,63.4490271,0</coordinates></Point></Placemark>
+<Placemark><name>Route vers Heinabergsjökull</name><Point><coordinates>-15.6468859097644,64.2500603407757,0</coordinates></Point></Placemark>
+<Placemark><name>Route vers Fláajökull</name><Point><coordinates>-15.4711156702753,64.2807589017497,0</coordinates></Point></Placemark>
+<Placemark><name>Bergarfoss</name><Point><coordinates>-15.134967,64.3105281,0</coordinates></Point></Placemark>
+<Placemark><name>Embranchement à explorer (1)</name><Point><coordinates>-17.1813086825243,63.960692047311,0</coordinates></Point></Placemark>
+<Placemark><name>Embranchement à explorer (2)</name><Point><coordinates>-17.1581498514058,63.9668873046523,0</coordinates></Point></Placemark>
+<Placemark><name>Embranchement à explorer (3)</name><Point><coordinates>-17.1057831583881,63.97257967455,0</coordinates></Point></Placemark>
+<Placemark><name>Skaftárhreppur Waterfall</name><Point><coordinates>-18.196962,63.801406,0</coordinates></Point></Placemark>
+<Placemark><name>Route vers Breiðárlón</name><Point><coordinates>-16.2757461918771,64.0384051120112,0</coordinates></Point></Placemark>
+<Placemark><name>Almannaskarð</name><description>Point de vue sur Höfn</description><Point><coordinates>-15.0353992,64.2839681,0</coordinates></Point></Placemark>
+<Placemark><name>Falljokull</name><Point><coordinates>-16.8210243,63.960191,0</coordinates></Point></Placemark>
+<Placemark><name>Route vers Falljökull</name><Point><coordinates>-16.8422076,63.9515932,0</coordinates></Point></Placemark>
+<Placemark><name>Skaftafelljökull - Rando</name><description>Randonnée en direction de la montagne Kristínartindar</description><Point><coordinates>-16.938218,64.030694,0</coordinates></Point></Placemark>
+<Placemark><name>Route vers Fjallsárlón</name><Point><coordinates>-16.3758461,63.9992182,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjaböð Hot Springs</name><Point><coordinates>-21.2159041,64.0199928,0</coordinates></Point></Placemark>
+<Placemark><name>Tjarnargígur</name><description>Cratère avec lac, parking avec toilettes</description><Point><coordinates>-18.3097733,64.0414459,0</coordinates></Point></Placemark>
+<Placemark><name>Grænihryggur</name><description>Montagne bleue (cf. Graenihryggur - Rando pour le départ)</description><Point><coordinates>-19.0079003,63.9365092,0</coordinates></Point></Placemark>
+<Placemark><name>Deildartunguhver</name><description>Bain bouillonant le plus puissant d'europe</description><Point><coordinates>-21.4106533,64.6636416,0</coordinates></Point></Placemark>
+<Placemark><name>Vue Canyon (Horse Shoe bend)</name><description>Aussi appelé Horse Shoe bend</description><Point><coordinates>-19.2829806204776,64.6719741474253,0</coordinates></Point></Placemark>
+<Placemark><name>Chute d'eau (nom inconnu)</name><description>Nom inconnu</description><Point><coordinates>-20.6191334,64.6353892,0</coordinates></Point></Placemark>
+<Placemark><name>Tröllkonuhlaup</name><description>Petit point de vue sur champ de lave et chute d'eau</description><Point><coordinates>-19.7769489405203,64.0682668634291,0</coordinates></Point></Placemark>
+<Placemark><name>Arbaejarfoss</name><Point><coordinates>-20.3421656,63.8634504,0</coordinates></Point></Placemark>
+<Placemark><name>Ægissíðufoss</name><Point><coordinates>-20.4167704,63.8191183,0</coordinates></Point></Placemark>
+<Placemark><name>Digranes Lighthouse</name><Point><coordinates>-14.7319365,66.0574503,0</coordinates></Point></Placemark>
+<Placemark><name>Sönghellir</name><description>Grotte</description><Point><coordinates>-23.6805951,64.7810323,0</coordinates></Point></Placemark>
+<Placemark><name>Leiðarendi</name><description>Tunnel de lave</description><Point><coordinates>-21.842983,63.984586,0</coordinates></Point></Placemark>
+<Placemark><name>Teigarhorn</name><description>Réserve naturelle - Musée de pierres - Spot de Zéolites</description><Point><coordinates>-14.3447362,64.6759272,0</coordinates></Point></Placemark>
+<Placemark><name>Parking (réserve d'Eider)</name><description>Parking avec point de vue - Réserve naturelle d'Eider</description><Point><coordinates>-14.3376836,64.6724104,0</coordinates></Point></Placemark>
+<Placemark><name>Þúfa</name><Point><coordinates>-21.9338071,64.1543874,0</coordinates></Point></Placemark>
+<Placemark><name>Bleiksárfoss</name><Point><coordinates>-14.0334104,65.0798108,0</coordinates></Point></Placemark>
+<Placemark><name>Ósvör</name><description>Musée maritime</description><Point><coordinates>-23.2160085,66.1500907,0</coordinates></Point></Placemark>
+<Placemark><name>Hoffelljökull</name><description>Parking</description><Point><coordinates>-15.3977972,64.4180495,0</coordinates></Point></Placemark>
+<Placemark><name>Grótta Lighthouse</name><description>Spot célèbre pour les soirs d'aurores boréales avec gros risques de bouchons</description><Point><coordinates>-22.0219814,64.16501,0</coordinates></Point></Placemark>
+</Folder>
+<Folder><name>Hotels</name>
+<Placemark><name>Aurora Hotel at Keflavík International Airport</name><Point><coordinates>-22.6279208,63.9980094,0</coordinates></Point></Placemark>
+<Placemark><name>Hótel Skálholt</name><Point><coordinates>-20.5256979,64.1258532,0</coordinates></Point></Placemark>
+<Placemark><name>Guesthouse Fagrilundur</name><Point><coordinates>-20.4502506,64.1778259,0</coordinates></Point></Placemark>
+<Placemark><name>Hotel Katla Hofdabrekka</name><Point><coordinates>-18.9050567,63.4262333,0</coordinates></Point></Placemark>
+<Placemark><name>Guesthouse Carina</name><Point><coordinates>-19.0123003,63.420642,0</coordinates></Point></Placemark>
+<Placemark><name>Hotel Skaftafell</name><Point><coordinates>-16.892244,63.990589,0</coordinates></Point></Placemark>
+<Placemark><name>Hótel Jökulsarlon - Glacier Lagoon Hotel</name><Point><coordinates>-16.0688551,64.121481,0</coordinates></Point></Placemark>
+<Placemark><name>Seljavellir Guesthouse</name><Point><coordinates>-15.2084894,64.3055038,0</coordinates></Point></Placemark>
+<Placemark><name>Milk Factory</name><Point><coordinates>-15.2033352,64.2635331,0</coordinates></Point></Placemark>
+<Placemark><name>Guesthouse Skálafell</name><Point><coordinates>-15.6866766,64.2477588,0</coordinates></Point></Placemark>
+<Placemark><name>Center Hotels Laugavegur</name><Point><coordinates>-21.916687,64.1433639,0</coordinates></Point></Placemark>
+<Placemark><name>Reykjavík Marina - Berjaya Iceland Hotels</name><Point><coordinates>-21.9457133,64.1509149,0</coordinates></Point></Placemark>
+<Placemark><name>Hotel Reykjavik Centrum</name><Point><coordinates>-21.9426547,64.1475812,0</coordinates></Point></Placemark>
+<Placemark><name>ODDSSON Midtown hotel</name><Point><coordinates>-21.8751924,64.1310297,0</coordinates></Point></Placemark>
+<Placemark><name>Fosshotel Rauðará</name><Point><coordinates>-21.9148142,64.1403495,0</coordinates></Point></Placemark>
+<Placemark><name>Guesthouse Hof</name><Point><coordinates>-23.1129798,64.8074874,0</coordinates></Point></Placemark>
+<Placemark><name>Kast Guesthouse</name><Point><coordinates>-23.2074674,64.8426469,0</coordinates></Point></Placemark>
+<Placemark><name>Hótel Flókalundur</name><Point><coordinates>-23.1683636,65.5763525,0</coordinates></Point></Placemark>
+<Placemark><name>Hótel Ísafjörður</name><Point><coordinates>-23.119904,66.0723514,0</coordinates></Point></Placemark>
+<Placemark><name>Hótel Laugarhóll</name><Point><coordinates>-21.5192761,65.7812141,0</coordinates></Point></Placemark>
+<Placemark><name>Akureyri - Berjaya Iceland Hotels</name><Point><coordinates>-18.1002116,65.6790328,0</coordinates></Point></Placemark>
+<Placemark><name>Hérað - Berjaya Iceland Hotels</name><Point><coordinates>-14.4055643,65.2619419,0</coordinates></Point></Placemark>
+<Placemark><name>Höfn - Berjaya Iceland Hotels</name><Point><coordinates>-15.2074258,64.2495699,0</coordinates></Point></Placemark>
+<Placemark><name>Albert Guesthouse</name><Point><coordinates>-20.9446049,65.3981815,0</coordinates></Point></Placemark>
+<Placemark><name>Guesthouse Stöng</name><Point><coordinates>-17.2386201,65.5621707,0</coordinates></Point></Placemark>
+<Placemark><name>Hôtel Valaskjalf</name><Point><coordinates>-14.3938936,65.2628012,0</coordinates></Point></Placemark>
+<Placemark><name>Fjalladýrð</name><Point><coordinates>-15.8832723,65.3740644,0</coordinates></Point></Placemark>
+<Placemark><name>Magma Hotel</name><Point><coordinates>-18.0149625,63.7846678,0</coordinates></Point></Placemark>
+<Placemark><name>Guesthouse Gerði</name><Point><coordinates>-16.0117195,64.1286612,0</coordinates></Point></Placemark>
+</Folder>
+<Folder><name>Restaurants &amp; Bars</name>
+<Placemark><name>Black Crust Pizzeria</name><Point><coordinates>-19.0027753,63.4176382,0</coordinates></Point></Placemark>
+<Placemark><name>Lava Show (Vík - resto)</name><Point><coordinates>-19.0101998,63.4183709,0</coordinates></Point></Placemark>
+<Placemark><name>Friðheimar</name><Point><coordinates>-20.4448858,64.177503,0</coordinates></Point></Placemark>
+<Placemark><name>Restaurant Mika</name><Point><coordinates>-20.4519561,64.1770645,0</coordinates></Point></Placemark>
+<Placemark><name>Fish and Chips Lake Mývatn</name><Point><coordinates>-16.9110488,65.6413593,0</coordinates></Point></Placemark>
+<Placemark><name>Ishusid Pizzeria</name><Point><coordinates>-15.2031781,64.250254,0</coordinates></Point></Placemark>
+<Placemark><name>Kaffi Hornid</name><Point><coordinates>-15.2088352,64.2546423,0</coordinates></Point></Placemark>
+<Placemark><name>LYST</name><Point><coordinates>-18.0938786,65.6751103,0</coordinates></Point></Placemark>
+<Placemark><name>Fish Company</name><Point><coordinates>-21.941492,64.1489427,0</coordinates></Point></Placemark>
+<Placemark><name>Skriduklaustur</name><Point><coordinates>-14.9527352,65.0409117,0</coordinates></Point></Placemark>
+<Placemark><name>Vínstofa Friðheima - winebar &amp; restaurant</name><Point><coordinates>-20.4474573,64.1767456,0</coordinates></Point></Placemark>
+<Placemark><name>Hafið Bláa Restaurant With A View</name><Point><coordinates>-21.224452,63.878479,0</coordinates></Point></Placemark>
+<Placemark><name>Pakkhús Restaurant</name><Point><coordinates>-15.2040662,64.2502212,0</coordinates></Point></Placemark>
+<Placemark><name>Bingo Drinkery</name><Point><coordinates>-21.9327737,64.145712,0</coordinates></Point></Placemark>
+<Placemark><name>Vínstúkan Tíu sopar</name><description>Restaurant / Bar à vins</description><Point><coordinates>-21.9283698,64.1455684,0</coordinates></Point></Placemark>
+<Placemark><name>Farmers Bistro</name><Point><coordinates>-20.3217609,64.1436456,0</coordinates></Point></Placemark>
+<Placemark><name>Petersen svítan</name><description>Bar avec terrasse sur le toit</description><Point><coordinates>-21.933579,64.146957,0</coordinates></Point></Placemark>
+<Placemark><name>Ice Bar</name><Point><coordinates>-21.9326107,64.1463403,0</coordinates></Point></Placemark>
+<Placemark><name>Pósthús Food Hall &amp; Bar</name><Point><coordinates>-21.9382063,64.1476721,0</coordinates></Point></Placemark>
+<Placemark><name>The Old Dairy Food Hall Selfoss</name><Point><coordinates>-21.0042675,63.9370546,0</coordinates></Point></Placemark>
+<Placemark><name>Jörgensen Kitchen &amp; Bar</name><Point><coordinates>-21.9133395,64.1427286,0</coordinates></Point></Placemark>
+<Placemark><name>Pylsuvagninn</name><description>Hot-dogs à emporter</description><Point><coordinates>-21.0043267,63.9378241,0</coordinates></Point></Placemark>
+<Placemark><name>Crepes.is</name><Point><coordinates>-19.010975,63.4209699,0</coordinates></Point></Placemark>
+<Placemark><name>Brauð &amp; Co - Boulangerie</name><Point><coordinates>-21.9259781,64.1440791,0</coordinates></Point></Placemark>
+</Folder>
+<Folder><name>En cas de mauvais temps</name>
+<Placemark><name>Perlan</name><Point><coordinates>-21.9188709,64.1292528,0</coordinates></Point></Placemark>
+<Placemark><name>Lava Show (Reykjavík)</name><Point><coordinates>-21.9430121,64.1569653,0</coordinates></Point></Placemark>
+<Placemark><name>FlyOver Iceland</name><Point><coordinates>-21.9485415,64.156511,0</coordinates></Point></Placemark>
+<Placemark><name>Aurora Reykjavík - The Northern Lights Center</name><Point><coordinates>-21.9446635,64.1563568,0</coordinates></Point></Placemark>
+<Placemark><name>LAVA Centre</name><Point><coordinates>-20.236407,63.7531217,0</coordinates></Point></Placemark>
+<Placemark><name>Lava Show | Vík</name><Point><coordinates>-19.0101998,63.4183709,0</coordinates></Point></Placemark>
+<Placemark><name>Musée national d'Islande</name><Point><coordinates>-21.948578,64.1416147,0</coordinates></Point></Placemark>
+<Placemark><name>Musée phallologique islandais</name><Point><coordinates>-21.9357702,64.1484617,0</coordinates></Point></Placemark>
+<Placemark><name>Whales of Iceland</name><Point><coordinates>-21.948319,64.155393,0</coordinates></Point></Placemark>
+<Placemark><name>Musée de Skógar</name><Point><coordinates>-19.4930982,63.5263302,0</coordinates></Point></Placemark>
+<Placemark><name>Caves of Hella</name><Point><coordinates>-20.4075127,63.8383221,0</coordinates></Point></Placemark>
+<Placemark><name>Le musée des baleines de Húsavík</name><Point><coordinates>-17.344575,66.046885,0</coordinates></Point></Placemark>
+<Placemark><name>Musée d'art Akureyri</name><Point><coordinates>-18.0917696,65.6805536,0</coordinates></Point></Placemark>
+<Placemark><name>Bjarnarhöfn Shark Museum</name><Point><coordinates>-22.9635384,64.9977529,0</coordinates></Point></Placemark>
+<Placemark><name>Vatnasafn</name><description>Musée d'art moderne</description><Point><coordinates>-22.7285369,65.077185,0</coordinates></Point></Placemark>
+<Placemark><name>Centre du Renard Arctique</name><Point><coordinates>-22.9914561,66.0304428,0</coordinates></Point></Placemark>
+<Placemark><name>The Icelandic Sea Monster Museum and Coffee shop</name><Point><coordinates>-23.5969909,65.6865508,0</coordinates></Point></Placemark>
+<Placemark><name>Skor</name><description>Bar / Jeux de fléchettes</description><Point><coordinates>-21.9370342,64.1477845,0</coordinates></Point></Placemark>
+</Folder>
+<Folder><name>Autres (magasins, ...)</name>
+<Placemark><name>Þingborg Ullarverslun</name><description>Magasin de pulls &amp; laine</description><Point><coordinates>-20.8150215,63.9425454,0</coordinates></Point></Placemark>
+<Placemark><name>The Old Bookstore</name><description>Plus vieille librairie d'Islande</description><Point><coordinates>-23.511841,66.047761,0</coordinates></Point></Placemark>
+<Placemark><name>Woolmarket Local Store</name><Point><coordinates>-20.4036049,63.8340544,0</coordinates></Point></Placemark>
+</Folder>
+</Document></kml>
+</script>
+
+<script>
+const CATS = [
+  { name: "Points d'intérêt", color: "#d97706", icon: "📍" },
+  { name: "Hotels", color: "#2563eb", icon: "🏨" },
+  { name: "Restaurants & Bars", color: "#dc2626", icon: "🍽️" },
+  { name: "En cas de mauvais temps", color: "#7c3aed", icon: "☔" },
+  { name: "Autres (magasins, ...)", color: "#16a34a", icon: "🛍️" }
+];
+
+function catOf(folder) {
+  const f = folder.trim();
+  return CATS.find(c => c.name === f) || CATS[0];
+}
+
+function subtype(name) {
+  const m = name.match(/[-–]\s*([^-\n]+)$/);
+  if (!m) return "";
+  const s = m[1].trim();
+  return (s.length <= 45 && !/\d{4}/.test(s)) ? s : "";
+}
+function baseName(name) { return name.replace(/[-–]\s*[^-\n]+$/, "").trim() || name; }
+
+const xml = new DOMParser().parseFromString(document.getElementById("kml").textContent, "application/xml");
+const places = [];
+xml.querySelectorAll("Folder").forEach(folder => {
+  const cat = catOf(folder.querySelector("name").textContent);
+  folder.querySelectorAll("Placemark").forEach(pm => {
+    const name = (pm.querySelector("name") || {}).textContent || "";
+    const descRaw = (pm.querySelector("description") || {}).textContent || "";
+    const coords = (pm.querySelector("coordinates") || {}).textContent || "";
+    const c = coords.trim().split(/\s+/)[0];
+    if (!c) return;
+    const [lon, lat] = c.split(",").map(Number);
+    const div = document.createElement("div"); div.innerHTML = descRaw;
+    const desc = div.textContent.trim();
+    places.push({ name, base: baseName(name), sub: subtype(name), cat: cat.name, desc, lat, lon });
+  });
+});
+
+const listEl = document.getElementById("list");
+const filtersEl = document.getElementById("filters");
+const searchEl = document.getElementById("search");
+const visible = Object.fromEntries(CATS.map(c => [c.name, true]));
+const markers = new Map();
+let selected = null;
+
+function chipHTML(c) {
+  const n = places.filter(p => p.cat === c.name).length;
+  return `<button class="chip ${visible[c.name] ? "" : "off"}" data-cat="${c.name}">
+    <span class="dot" style="background:${c.color}"></span>${c.icon} ${c.name} <b>${n}</b></button>`;
+}
+
+function renderFilters() {
+  filtersEl.innerHTML = CATS.map(chipHTML).join("") +
+    `<button class="chip" id="allbtn" style="margin-left:auto">Tout afficher</button>`;
+  filtersEl.querySelectorAll(".chip[data-cat]").forEach(b => {
+    b.onclick = () => { visible[b.dataset.cat] = !visible[b.dataset.cat]; refresh(); };
+  });
+  document.getElementById("allbtn").onclick = () => { CATS.forEach(c => visible[c.name] = true); refresh(); };
+}
+
+function current() {
+  const q = searchEl.value.trim().toLowerCase();
+  return places.filter(p => visible[p.cat] &&
+    (!q || p.name.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q)));
+}
+
+function renderList() {
+  const items = current();
+  listEl.innerHTML = items.length ? "" : `<div class="item"><div class="d">Aucun lieu trouvé.</div></div>`;
+  items.forEach(p => {
+    const cat = catOf(p.cat);
+    const el = document.createElement("div");
+    el.className = "item" + (selected === p ? " active" : "");
+    el.innerHTML = `<div class="t"><span style="color:${cat.color}">${cat.icon}</span>
+      ${p.base}${p.sub ? ` <span class="tag">· ${p.sub}</span>` : ""}</div>
+      ${p.desc ? `<div class="d">${p.desc.slice(0, 120)}</div>` : ""}`;
+    el.onclick = () => focus(p);
+    listEl.appendChild(el);
+  });
+}
+
+function matchesQuery(p) {
+  const q = searchEl.value.trim().toLowerCase();
+  return !q || p.name.toLowerCase().includes(q) || p.desc.toLowerCase().includes(q);
+}
+
+function updateMarkers() {
+  markers.forEach(m => {
+    const p = m.place;
+    const show = visible[p.cat] && matchesQuery(p);
+    if (show && !map.hasLayer(m)) m.addTo(map);
+    else if (!show && map.hasLayer(m)) map.removeLayer(m);
+  });
+}
+
+function refresh() { renderFilters(); renderList(); updateMarkers(); }
+
+function focus(p) {
+  selected = p;
+  renderList();
+  const m = markers.get(p.name + p.lat + p.lon);
+  if (m) { map.flyTo([p.lat, p.lon], Math.max(map.getZoom(), 10)); m.openPopup(); }
+}
+
+searchEl.oninput = () => refresh();
+
+let map = null;
+try {
+  map = L.map("map", { zoomControl: true }).setView([64.9, -18.6], 6);
+  const basemaps = {
+    "Plan": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19, attribution: 'Tuiles &copy; Esri,Sources: Esri, HERE, Garmin, METI/NASA, USGS'
+    }),
+    "Satellite": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19, attribution: 'Imagerie &copy; Esri, Maxar, Earthstar Geographics'
+    }),
+    "Relief": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19, attribution: 'Relief &copy; Esri'
+    })
+  };
+  basemaps["Plan"].addTo(map);
+  L.control.layers(basemaps, null, { position: "topright", collapsed: true }).addTo(map);
+  places.forEach(p => {
+    const cat = catOf(p.cat);
+    const m = L.circleMarker([p.lat, p.lon], {
+      radius: 6, color: cat.color, fillColor: cat.color, fillOpacity: .9, weight: 2
+    }).addTo(map);
+    m.bindPopup(`<b>${cat.icon} ${p.base}</b>${p.sub ? ` <span style="color:#64748b;font-size:12px">· ${p.sub}</span>` : ""}
+      ${p.desc ? `<div class="desc">${p.desc}</div>` : ""}
+      <div style="margin-top:6px"><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank">Ouvrir dans Google Maps ↗</a></div>`);
+    m.on("click", () => { selected = p; renderList(); });
+    m.place = p;
+    markers.set(p.name + p.lat + p.lon, m);
+  });
+  window.addEventListener("resize", () => map.invalidateSize());
+} catch (e) {
+  document.getElementById("map").style.display = "none";
+  document.getElementById("fallback").style.display = "flex";
+}
+
+refresh();
+</script>
+</body>
+</html>
